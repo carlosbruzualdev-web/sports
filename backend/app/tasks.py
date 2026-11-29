@@ -4,7 +4,7 @@ Celery tasks for async operations.
 
 from app.celery_app import app
 from app.db.database import async_session_maker
-from app.services.external_api import TheOddsAPIClient, APISpectsClient
+from app.services.external_api import KalshiClient, PolymarketClient
 from sqlalchemy import select
 from app.db.models import Event, OddsSnapshot, Bookmaker
 import logging
@@ -13,38 +13,49 @@ from datetime import datetime
 logger = logging.getLogger(__name__)
 
 
-@app.task(name="app.tasks.odds.fetch_all_odds")
-def fetch_all_odds():
+@app.task(name="app.tasks.odds.fetch_kalshi_markets")
+def fetch_kalshi_markets():
     """
-    Fetch latest odds from The Odds API for all active sports.
+    Fetch latest markets from Kalshi.
     Runs every 5 minutes.
     """
     try:
-        logger.info("Starting odds fetch task")
-        odds_api = TheOddsAPIClient()
+        logger.info("Starting Kalshi markets fetch task")
+        kalshi = KalshiClient()
 
-        # Get sports and fetch odds
-        sports = odds_api.get_sports()
-        if not sports:
-            logger.warning("No sports available from The Odds API")
-            return {"status": "failed", "message": "No sports"}
+        markets = kalshi.get_markets(limit=100)
+        if not markets:
+            logger.warning("No markets available from Kalshi")
+            return {"status": "failed", "message": "No markets"}
 
-        total_odds = 0
-        for sport in sports[:5]:  # Limit to 5 sports per run
-            try:
-                odds_data = odds_api.get_odds(sport["key"])
-                if odds_data:
-                    total_odds += len(odds_data)
-                    # TODO: Store in database
-                    logger.info(f"Fetched {len(odds_data)} odds for {sport['title']}")
-            except Exception as e:
-                logger.error(f"Error fetching odds for {sport.get('key')}: {e}")
-
-        logger.info(f"Odds fetch completed: {total_odds} total odds")
-        return {"status": "success", "odds_fetched": total_odds}
+        logger.info(f"Fetched {len(markets)} markets from Kalshi")
+        return {"status": "success", "markets_fetched": len(markets)}
 
     except Exception as e:
-        logger.error(f"Odds fetch task failed: {e}")
+        logger.error(f"Kalshi markets fetch task failed: {e}")
+        return {"status": "failed", "error": str(e)}
+
+
+@app.task(name="app.tasks.odds.fetch_polymarket_markets")
+def fetch_polymarket_markets():
+    """
+    Fetch latest markets from Polymarket.
+    Runs every 5 minutes.
+    """
+    try:
+        logger.info("Starting Polymarket markets fetch task")
+        polymarket = PolymarketClient()
+
+        markets = polymarket.get_markets(limit=100)
+        if not markets:
+            logger.warning("No markets available from Polymarket")
+            return {"status": "failed", "message": "No markets"}
+
+        logger.info(f"Fetched {len(markets)} markets from Polymarket")
+        return {"status": "success", "markets_fetched": len(markets)}
+
+    except Exception as e:
+        logger.error(f"Polymarket markets fetch task failed: {e}")
         return {"status": "failed", "error": str(e)}
 
 

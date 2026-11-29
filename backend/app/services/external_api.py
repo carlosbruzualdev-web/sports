@@ -1,5 +1,5 @@
 """
-External API clients for fetching sports data.
+External API clients for fetching sports betting data from Kalshi and Polymarket.
 """
 
 import httpx
@@ -10,99 +10,15 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-class TheOddsAPIClient:
-    """Client for The Odds API (https://the-odds-api.com)."""
+class KalshiClient:
+    """Client for Kalshi Trade API (https://kalshi.com/api)."""
 
-    BASE_URL = "https://api.the-odds-api.com/v4"
+    BASE_URL = "https://external-api.kalshi.com/trade-api/v2"
 
-    def __init__(self, api_key: str = settings.THE_ODDS_API_KEY):
-        self.api_key = api_key
-        self.client = httpx.AsyncClient(timeout=10.0)
-
-    async def close(self):
-        """Close the HTTP client."""
-        await self.client.aclose()
-
-    async def get_sports(self) -> Optional[List[Dict[str, Any]]]:
-        """Get available sports from The Odds API."""
-        try:
-            response = await self.client.get(
-                f"{self.BASE_URL}/sports",
-                params={"apiKey": self.api_key},
-            )
-            response.raise_for_status()
-            data = response.json()
-            return data.get("data", [])
-        except httpx.HTTPError as e:
-            logger.error(f"The Odds API error fetching sports: {e}")
-            return None
-
-    async def get_odds(
-        self,
-        sport_key: str,
-        markets: str = "h2h",
-        odds_format: str = "decimal",
-        region: str = "us",
-    ) -> Optional[List[Dict[str, Any]]]:
-        """
-        Get odds for a specific sport.
-
-        Args:
-            sport_key: Sport key from The Odds API (e.g., 'soccer_epl')
-            markets: Comma-separated markets (e.g., 'h2h,spreads,totals')
-            odds_format: 'decimal' or 'american'
-            region: 'us', 'eu', 'au', 'us2', 'us3', 'us4'
-
-        Returns:
-            List of events with odds or None if error
-        """
-        try:
-            response = await self.client.get(
-                f"{self.BASE_URL}/sports/{sport_key}/odds",
-                params={
-                    "apiKey": self.api_key,
-                    "markets": markets,
-                    "odds_format": odds_format,
-                    "region": region,
-                },
-            )
-            response.raise_for_status()
-            data = response.json()
-            return data.get("data", [])
-        except httpx.HTTPError as e:
-            logger.error(f"The Odds API error fetching odds for {sport_key}: {e}")
-            return None
-
-    async def get_event_odds(
-        self, sport_key: str, event_id: str, markets: str = "h2h", odds_format: str = "decimal"
-    ) -> Optional[Dict[str, Any]]:
-        """Get odds for a specific event."""
-        try:
-            response = await self.client.get(
-                f"{self.BASE_URL}/sports/{sport_key}/events/{event_id}/odds",
-                params={
-                    "apiKey": self.api_key,
-                    "markets": markets,
-                    "odds_format": odds_format,
-                },
-            )
-            response.raise_for_status()
-            data = response.json()
-            return data.get("data")
-        except httpx.HTTPError as e:
-            logger.error(f"The Odds API error fetching event odds: {e}")
-            return None
-
-
-class APISpectsClient:
-    """Client for API-Sports (https://api-sports.io)."""
-
-    BASE_URL = "https://v1.api-football.com"
-
-    def __init__(self, api_key: str = settings.API_SPORTS_KEY):
+    def __init__(self, api_key: str = settings.KALSHI_API_KEY):
         self.api_key = api_key
         self.client = httpx.AsyncClient(
-            headers={"x-apisports-key": api_key},
+            headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
             timeout=10.0,
         )
 
@@ -110,81 +26,110 @@ class APISpectsClient:
         """Close the HTTP client."""
         await self.client.aclose()
 
-    async def get_fixtures(
-        self, league_id: int, season: int, limit: int = 100
-    ) -> Optional[List[Dict[str, Any]]]:
-        """
-        Get fixtures (events) for a league.
-
-        Args:
-            league_id: League ID in API-Sports
-            season: Season year
-            limit: Max results
-
-        Returns:
-            List of fixtures or None if error
-        """
+    async def get_exchange_status(self) -> Optional[Dict[str, Any]]:
+        """Get exchange status."""
         try:
-            response = await self.client.get(
-                f"{self.BASE_URL}/fixtures",
-                params={
-                    "league": league_id,
-                    "season": season,
-                    "limit": limit,
-                },
-            )
+            response = await self.client.get(f"{self.BASE_URL}/exchange/status")
             response.raise_for_status()
-            data = response.json()
-            return data.get("response", [])
+            return response.json()
         except httpx.HTTPError as e:
-            logger.error(f"API-Sports error fetching fixtures: {e}")
+            logger.error(f"Kalshi error fetching exchange status: {e}")
             return None
 
-    async def get_fixture(self, fixture_id: int) -> Optional[Dict[str, Any]]:
-        """Get details for a specific fixture."""
+    async def get_markets(self, limit: int = 100) -> Optional[List[Dict[str, Any]]]:
+        """Get available markets from Kalshi."""
         try:
             response = await self.client.get(
-                f"{self.BASE_URL}/fixtures",
-                params={"id": fixture_id},
+                f"{self.BASE_URL}/markets",
+                params={"limit": limit, "status": "open"},
             )
             response.raise_for_status()
             data = response.json()
-            response_data = data.get("response", [])
-            return response_data[0] if response_data else None
+            return data.get("markets", [])
         except httpx.HTTPError as e:
-            logger.error(f"API-Sports error fetching fixture: {e}")
+            logger.error(f"Kalshi error fetching markets: {e}")
             return None
 
-    async def get_teams(self, league_id: int, season: int) -> Optional[List[Dict[str, Any]]]:
-        """Get teams for a league."""
+    async def get_market(self, market_id: str) -> Optional[Dict[str, Any]]:
+        """Get details for a specific market."""
         try:
-            response = await self.client.get(
-                f"{self.BASE_URL}/teams",
-                params={
-                    "league": league_id,
-                    "season": season,
-                },
-            )
+            response = await self.client.get(f"{self.BASE_URL}/markets/{market_id}")
             response.raise_for_status()
             data = response.json()
-            return data.get("response", [])
+            return data.get("market")
         except httpx.HTTPError as e:
-            logger.error(f"API-Sports error fetching teams: {e}")
+            logger.error(f"Kalshi error fetching market {market_id}: {e}")
             return None
 
-    async def get_statistics(self, fixture_id: int) -> Optional[Dict[str, Any]]:
-        """Get detailed statistics for a fixture."""
+    async def get_order_book(self, market_id: str) -> Optional[Dict[str, Any]]:
+        """Get order book for a market."""
+        try:
+            response = await self.client.get(f"{self.BASE_URL}/markets/{market_id}/order_book")
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPError as e:
+            logger.error(f"Kalshi error fetching order book for {market_id}: {e}")
+            return None
+
+
+class PolymarketClient:
+    """Client for Polymarket Data API (https://polymarket.com)."""
+
+    BASE_URL = "https://data-api.polymarket.com/v2"
+
+    def __init__(self):
+        self.client = httpx.AsyncClient(timeout=10.0)
+
+    async def close(self):
+        """Close the HTTP client."""
+        await self.client.aclose()
+
+    async def get_markets(self, limit: int = 100, offset: int = 0) -> Optional[List[Dict[str, Any]]]:
+        """Get available markets from Polymarket."""
         try:
             response = await self.client.get(
-                f"{self.BASE_URL}/fixtures/statistics",
-                params={"fixture": fixture_id},
+                f"{self.BASE_URL}/markets",
+                params={"limit": limit, "offset": offset},
             )
             response.raise_for_status()
             data = response.json()
-            response_data = data.get("response", [])
-            return response_data if response_data else None
+            return data.get("data", []) if isinstance(data, dict) else data
         except httpx.HTTPError as e:
-            logger.error(f"API-Sports error fetching statistics: {e}")
+            logger.error(f"Polymarket error fetching markets: {e}")
+            return None
+
+    async def get_market(self, market_id: str) -> Optional[Dict[str, Any]]:
+        """Get details for a specific market."""
+        try:
+            response = await self.client.get(f"{self.BASE_URL}/markets/{market_id}")
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPError as e:
+            logger.error(f"Polymarket error fetching market {market_id}: {e}")
+            return None
+
+    async def get_positions(self, user_address: str, limit: int = 100) -> Optional[List[Dict[str, Any]]]:
+        """Get positions for a user address."""
+        try:
+            response = await self.client.get(
+                f"{self.BASE_URL}/positions",
+                params={"user": user_address, "limit": limit},
+            )
+            response.raise_for_status()
+            data = response.json()
+            return data if isinstance(data, list) else data.get("data", [])
+        except httpx.HTTPError as e:
+            logger.error(f"Polymarket error fetching positions for {user_address}: {e}")
+            return None
+
+    async def get_order_book(self, market_id: str) -> Optional[Dict[str, Any]]:
+        """Get order book for a market."""
+        try:
+            response = await self.client.get(f"{self.BASE_URL}/markets/{market_id}/book")
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPError as e:
+            logger.error(f"Polymarket error fetching order book for {market_id}: {e}")
             return None
 
 
@@ -192,13 +137,13 @@ class ExternalAPIPool:
     """Pool of external API clients."""
 
     def __init__(self):
-        self.odds_api = TheOddsAPIClient()
-        self.sports_api = APISpectsClient()
+        self.kalshi = KalshiClient()
+        self.polymarket = PolymarketClient()
 
     async def close_all(self):
         """Close all API clients."""
-        await self.odds_api.close()
-        await self.sports_api.close()
+        await self.kalshi.close()
+        await self.polymarket.close()
 
 
 # Global API pool instance

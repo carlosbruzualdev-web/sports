@@ -26,8 +26,8 @@ class Settings(BaseSettings):
     DATABASE_MAX_OVERFLOW: int = 10
 
     # External APIs
-    THE_ODDS_API_KEY: str = ""
-    API_SPORTS_KEY: str = ""
+    KALSHI_API_KEY: str = ""
+    POLYMARKET_API_KEY: Optional[str] = ""
 
     # Logging
     LOG_LEVEL: str = "INFO"
