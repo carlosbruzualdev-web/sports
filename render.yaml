@@ -4,7 +4,7 @@ services:
     name: sbp-postgres
     env: docker
     plan: free
-    repo: https://github.com/carlosbruzualdev-web/proyecto-analitica-deportiva.git
+    repo: https://github.com/carlosbruzualdev-web/sports.git
     region: ohio
     envVars:
       - key: POSTGRES_USER
@@ -19,7 +19,7 @@ services:
     name: sbp-api
     env: docker
     plan: free
-    repo: https://github.com/carlosbruzualdev-web/proyecto-analitica-deportiva.git
+    repo: https://github.com/carlosbruzualdev-web/sports.git
     region: ohio
     rootDir: backend
     dockerfilePath: ../docker/app/Dockerfile
@@ -55,7 +55,7 @@ services:
     name: sbp-worker
     env: docker
     plan: free
-    repo: https://github.com/carlosbruzualdev-web/proyecto-analitica-deportiva.git
+    repo: https://github.com/carlosbruzualdev-web/sports.git
     region: ohio
     rootDir: backend
     dockerfilePath: ../docker/app/Dockerfile
@@ -82,7 +82,7 @@ services:
     name: sbp-beat
     env: docker
     plan: free
-    repo: https://github.com/carlosbruzualdev-web/proyecto-analitica-deportiva.git
+    repo: https://github.com/carlosbruzualdev-web/sports.git
     region: ohio
     rootDir: backend
     dockerfilePath: ../docker/app/Dockerfile
