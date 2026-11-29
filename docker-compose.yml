@@ -1,0 +1,126 @@
+version: '3.9'
+
+services:
+  # PostgreSQL 16 Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: sbp_postgres
+    environment:
+      POSTGRES_USER: sbp_user
+      POSTGRES_PASSWORD: sbp_password
+      POSTGRES_DB: sports_betting_platform
+      POSTGRES_INITDB_ARGS: >
+        -c max_connections=100
+        -c shared_buffers=256MB
+        -c effective_cache_size=1GB
+        -c work_mem=16MB
+        -c random_page_cost=1.1
+        -c min_wal_size=1GB
+        -c max_wal_size=4GB
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - sbp_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sbp_user -d sports_betting_platform"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # FastAPI Backend Application
+  api:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    container_name: sbp_api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://sbp_user:sbp_password@postgres:5432/sports_betting_platform
+      - ENVIRONMENT=development
+      - LOG_LEVEL=INFO
+      - PYTHONUNBUFFERED=1
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sbp_network
+    restart: unless-stopped
+
+  # Celery Worker for async tasks
+  worker:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    container_name: sbp_worker
+    command: celery -A app.celery_app worker -l info -c 4 -Q default,odds,predictions,alerts
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://sbp_user:sbp_password@postgres:5432/sports_betting_platform
+      - TASK_QUEUE_BROKER=redis://redis:6379/0
+      - ENVIRONMENT=development
+      - PYTHONUNBUFFERED=1
+    env_file:
+      - .env
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - sbp_network
+    restart: unless-stopped
+
+  # Celery Beat for scheduled tasks
+  celery-beat:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    container_name: sbp_beat
+    command: celery -A app.celery_app beat -l info
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://sbp_user:sbp_password@postgres:5432/sports_betting_platform
+      - TASK_QUEUE_BROKER=redis://redis:6379/0
+      - ENVIRONMENT=development
+      - PYTHONUNBUFFERED=1
+    env_file:
+      - .env
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - sbp_network
+    restart: unless-stopped
+
+  # Redis Cache & Message Broker
+  redis:
+    image: redis:7-alpine
+    container_name: sbp_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - sbp_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  sbp_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local

@@ -1,0 +1,105 @@
+services:
+  # PostgreSQL Database
+  - type: pserv
+    name: sbp-postgres
+    env: docker
+    plan: free
+    repo: https://github.com/carlosbruzualdev-web/proyecto-analitica-deportiva.git
+    region: ohio
+    envVars:
+      - key: POSTGRES_USER
+        value: sbp_user
+      - key: POSTGRES_PASSWORD
+        generateValue: true
+      - key: POSTGRES_DB
+        value: sports_betting_platform
+
+  # FastAPI Backend
+  - type: web
+    name: sbp-api
+    env: docker
+    plan: free
+    repo: https://github.com/carlosbruzualdev-web/proyecto-analitica-deportiva.git
+    region: ohio
+    rootDir: backend
+    dockerfilePath: ../docker/app/Dockerfile
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sbp-postgres
+          property: connectionString
+      - key: TASK_QUEUE_BROKER
+        fromService:
+          name: sbp-redis
+          property: connectionString
+      - key: ENVIRONMENT
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: PYTHONUNBUFFERED
+        value: "1"
+    envVarFile: ../.env
+    healthCheckPath: /health
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    autoDeploy: true
+
+  # Redis Cache & Message Broker
+  - type: redis
+    name: sbp-redis
+    plan: free
+    region: ohio
+
+  # Celery Worker for async tasks
+  - type: background_worker
+    name: sbp-worker
+    env: docker
+    plan: free
+    repo: https://github.com/carlosbruzualdev-web/proyecto-analitica-deportiva.git
+    region: ohio
+    rootDir: backend
+    dockerfilePath: ../docker/app/Dockerfile
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sbp-postgres
+          property: connectionString
+      - key: TASK_QUEUE_BROKER
+        fromService:
+          name: sbp-redis
+          property: connectionString
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHONUNBUFFERED
+        value: "1"
+    envVarFile: ../.env
+    buildCommand: pip install -r requirements.txt
+    startCommand: celery -A app.celery_app worker -l info -c 4 -Q default,odds,predictions,alerts
+    autoDeploy: true
+
+  # Celery Beat Scheduler
+  - type: background_worker
+    name: sbp-beat
+    env: docker
+    plan: free
+    repo: https://github.com/carlosbruzualdev-web/proyecto-analitica-deportiva.git
+    region: ohio
+    rootDir: backend
+    dockerfilePath: ../docker/app/Dockerfile
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sbp-postgres
+          property: connectionString
+      - key: TASK_QUEUE_BROKER
+        fromService:
+          name: sbp-redis
+          property: connectionString
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHONUNBUFFERED
+        value: "1"
+    envVarFile: ../.env
+    buildCommand: pip install -r requirements.txt
+    startCommand: celery -A app.celery_app beat -l info
+    autoDeploy: true
