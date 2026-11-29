@@ -51,7 +51,7 @@ services:
     region: ohio
 
   # Celery Worker for async tasks
-  - type: background_worker
+  - type: worker
     name: sbp-worker
     env: docker
     plan: free
@@ -78,7 +78,7 @@ services:
     autoDeploy: true
 
   # Celery Beat Scheduler
-  - type: background_worker
+  - type: worker
     name: sbp-beat
     env: docker
     plan: free
