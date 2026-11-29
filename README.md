@@ -378,3 +378,4 @@ MIT (placeholder)
 
 **Last Updated**: 2026-11-29
 **Status**: Phase 1 ✅ (Infrastructure & Schema), Phase 2 🚀 (Ready to start)
+# proyecto-analitica-deportiva
